@@ -41,7 +41,10 @@ async def supabase_persistence_error(
     request: Request,
     exc: SupabasePersistenceError,
 ) -> JSONResponse:
-    return JSONResponse(status_code=503, content={"detail": str(exc)})
+    content = {"detail": str(exc)}
+    if exc.error_code:
+        content["error_code"] = exc.error_code
+    return JSONResponse(status_code=503, content=content)
 
 
 @app.exception_handler(ReraProviderError)
@@ -55,6 +58,7 @@ async def rera_provider_error(
             "detail": str(exc),
             "code": exc.code,
             "official_source_url": exc.official_source_url,
+            "verification_run_id": exc.verification_run_id,
         },
     )
 

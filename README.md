@@ -70,15 +70,23 @@ Open <http://localhost:3000>. `NEXT_PUBLIC_API_BASE_URL` defaults to
 
 1. In the Supabase Dashboard, open the target project and its **SQL Editor**.
 2. Review and run [`supabase/migrations/202612070001_initial_schema.sql`](./supabase/migrations/202612070001_initial_schema.sql).
-3. Confirm the four tables exist and Row Level Security is enabled. The
+3. Run [`supabase/migrations/202612070002_expand_ipr_rera_project_data.sql`](./supabase/migrations/202612070002_expand_ipr_rera_project_data.sql)
+   after the initial schema to add provider fields and state-scoped identity.
+4. Run [`supabase/migrations/202612070003_add_ipr_project_address.sql`](./supabase/migrations/202612070003_add_ipr_project_address.sql)
+   to add the project address field required by the API.
+5. Confirm the four tables exist and Row Level Security is enabled. The
    migration creates no public or authenticated-user access policies.
-4. Confirm `rera-documents` and `verification-reports` exist and are private.
+6. Confirm `rera-documents` and `verification-reports` exist and are private.
    The migration creates them as private when absent; it intentionally leaves
    existing bucket settings unchanged.
-5. Add the project URL and server-only secret key to `apps/api/.env`.
+7. Add the project URL and server-only secret key to `apps/api/.env`.
 
-The migration file is not proof that it has been run. No remote Supabase
-project is accessed by the local setup or automated tests.
+The migration files are not proof that they have been run. The expansion
+migrations are required by the verification writes; if a column is missing, the
+API returns its name when Supabase supplies it, along with a migration hint and
+error code. Apply the specified migration in the target project's SQL Editor,
+then retry. No remote Supabase project is accessed by the local setup or
+automated tests.
 
 ## API
 
@@ -161,6 +169,7 @@ cd apps\api
 uv run pytest -q
 uv run ruff check .
 cd ..\web
+npm test
 npm run lint
 npx tsc --noEmit
 npm run build
@@ -170,7 +179,9 @@ Tests use a fake Supabase client and do not require a live project.
 
 ## Current scope
 
-The database migration and private storage buckets are prepared locally, but
-must be applied/verified in the Supabase Dashboard. Live provider access has not
-been enabled or tested. Authentication/authorization policies and LLM
-assistance are not implemented.
+The IPR response is retained as raw JSON and mapped into known project fields;
+provider-supplied values are not independent official verification. Apply and
+verify both database migrations in the Supabase Dashboard before relying on
+persistence. The expansion test suite uses documented response shapes and
+mocked HTTP/database clients; it does not make billable provider calls.
+Authentication/authorization policies and LLM assistance are not implemented.

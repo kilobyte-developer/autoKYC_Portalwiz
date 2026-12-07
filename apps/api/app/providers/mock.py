@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 
 from app.providers.base import ReraProvider
 from app.schemas.rera import (
@@ -44,4 +44,6 @@ class MockReraProvider(ReraProvider):
                 ),
             ],
             evidence=[],
+            retrieved_at=datetime.now(UTC),
+            raw_provider_response={},
         )
