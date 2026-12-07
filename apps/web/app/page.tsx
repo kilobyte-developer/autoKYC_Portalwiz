@@ -2,40 +2,10 @@
 
 import { FormEvent, useState } from "react";
 import Link from "next/link";
-
-type VerificationResponse = {
-  verification_run_id: string;
-  status: "mock_data" | "completed";
-  project: {
-    rera_number: string;
-    state: string;
-    project_name: string;
-    promoter_name: string | null;
-    registration_date: string | null;
-    completion_date: string | null;
-    registration_status: string;
-  };
-  provider: {
-    name: string;
-    is_mock: boolean;
-    source_description: string;
-  };
-  checks: {
-    check_name: string;
-    passed: boolean;
-    details: string;
-  }[];
-  evidence: {
-    source_name: string;
-    source_url: string | null;
-    retrieved_at: string;
-    published_at: string | null;
-    document_path: string | null;
-  }[];
-  verified_at: string;
-  saved: boolean;
-  official_source_url: string;
-};
+import {
+  ProjectResult,
+  type VerificationResponse,
+} from "./components/project-result";
 
 const apiBaseUrl = (
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000"
@@ -50,7 +20,12 @@ function getErrorMessage(payload: unknown, status: number): string {
     "detail" in payload &&
     typeof payload.detail === "string"
   ) {
-    return payload.detail;
+    const runId =
+      "verification_run_id" in payload &&
+      typeof payload.verification_run_id === "string"
+        ? ` Verification run: ${payload.verification_run_id}.`
+        : "";
+    return `${payload.detail}${runId}`;
   }
   return `Verification request failed (${status}).`;
 }
@@ -116,8 +91,8 @@ export default function Home() {
               Know what&apos;s behind a RERA number.
             </h1>
             <p className="mt-6 max-w-lg text-base leading-7 text-[#62766d]">
-              Review project details, registration information, and verification
-              checks in one structured place.
+              Review project filings, location, land, unit inventory and source
+              history from the configured provider.
             </p>
 
             <form
@@ -163,8 +138,8 @@ export default function Home() {
                 {loading ? "Checking registration..." : "Verify project"}
               </button>
               <p className="mt-4 text-xs leading-5 text-[#718078]">
-                Results use the server-configured provider. Mock data requires
-                explicit development opt-in; third-party data is not official.
+                Provider results are not official MahaRERA confirmation. Source
+                fields may be incomplete or unavailable.
               </p>
               <a
                 className="mt-3 inline-flex min-h-10 items-center text-sm font-medium text-[#1d5b48] underline"
@@ -196,137 +171,10 @@ export default function Home() {
               </span>
             </div>
             {result ? (
-              <div aria-live="polite">
-                <div className="mb-6 rounded-2xl bg-white p-5">
-                  <p className="text-xs text-[#718078]">Registration number</p>
-                  <p className="mt-1 font-mono text-lg font-semibold text-[#183b32]">
-                    {result.project.rera_number}
-                  </p>
-                  <h2 className="mt-5 text-xl font-semibold text-[#183b32]">
-                    {result.project.project_name}
-                  </h2>
-                  <p className="mt-1 text-sm text-[#62766d]">
-                    {result.project.promoter_name ?? "Promoter not provided by source"}
-                  </p>
-                  <div className="mt-5 flex flex-wrap gap-2">
-                    <span className="rounded-full bg-[#fff0d6] px-3 py-1 text-xs font-semibold text-[#805c20]">
-                      {result.provider.is_mock
-                        ? "Fictional test data"
-                        : "Independent provider data"}
-                    </span>
-                    <span className="rounded-full bg-[#eef2ee] px-3 py-1 text-xs font-medium text-[#52655c]">
-                      {result.project.registration_status}
-                    </span>
-                  </div>
-                </div>
-                <dl className="mb-7 grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-white/75 p-4">
-                    <dt className="text-xs text-[#718078]">State</dt>
-                    <dd className="mt-1 text-sm font-medium text-[#29463d]">
-                      {result.project.state}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-white/75 p-4">
-                    <dt className="text-xs text-[#718078]">Registration date</dt>
-                    <dd className="mt-1 text-sm font-medium text-[#29463d]">
-                      {result.project.registration_date ?? "Unavailable"}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-white/75 p-4">
-                    <dt className="text-xs text-[#718078]">Completion date</dt>
-                    <dd className="mt-1 text-sm font-medium text-[#29463d]">
-                      {result.project.completion_date ?? "Unavailable"}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-white/75 p-4">
-                    <dt className="text-xs text-[#718078]">Provider</dt>
-                    <dd className="mt-1 text-sm font-medium text-[#29463d]">
-                      {result.provider.name}
-                    </dd>
-                  </div>
-                </dl>
-                <h3 className="mb-3 text-sm font-semibold text-[#29463d]">
-                  Verification checks
-                </h3>
-                <ul className="space-y-3">
-                  {result.checks.map((check) => (
-                    <li
-                      className="flex gap-3 rounded-xl bg-white/75 p-4"
-                      key={check.check_name}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                          check.passed
-                            ? "bg-[#dcebe1] text-[#286344]"
-                            : "bg-[#fff0d6] text-[#805c20]"
-                        }`}
-                      >
-                        {check.passed ? "✓" : "!"}
-                      </span>
-                      <span>
-                        <span className="block text-sm font-semibold text-[#29463d]">
-                          {check.check_name.replaceAll("_", " ")}
-                        </span>
-                        <span className="mt-1 block text-xs leading-5 text-[#718078]">
-                          {check.details}
-                        </span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <h3 className="mb-2 mt-6 text-sm font-semibold text-[#29463d]">
-                  Evidence sources
-                </h3>
-                {result.evidence.length > 0 ? (
-                  <ul className="space-y-2">
-                    {result.evidence.map((evidence) => (
-                      <li
-                        className="rounded-xl bg-white/75 p-4 text-sm text-[#52655c]"
-                        key={`${evidence.source_name}-${evidence.retrieved_at}`}
-                      >
-                        {evidence.source_url ? (
-                          <a
-                            className="font-medium text-[#1d5b48] underline"
-                            href={evidence.source_url}
-                            rel="noreferrer"
-                            target="_blank"
-                          >
-                            {evidence.source_name}
-                          </a>
-                        ) : (
-                          evidence.source_name
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="rounded-xl bg-white/75 p-4 text-xs leading-5 text-[#718078]">
-                    No source evidence is available for this result.
-                  </p>
-                )}
-                <p className="mt-4 text-xs leading-5 text-[#718078]">
-                  {result.provider.source_description}
-                </p>
-                {!result.provider.is_mock && (
-                  <p className="mt-3 rounded-xl border border-[#d7dfd8] bg-white/75 p-4 text-xs leading-5 text-[#52655c]">
-                    This third-party result is not an official MahaRERA
-                    confirmation.{" "}
-                    <a
-                      className="font-semibold text-[#1d5b48] underline"
-                      href={result.official_source_url || officialSearchUrl}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      Confirm on the official register
-                    </a>
-                    .
-                  </p>
-                )}
-                <p className="mt-2 break-all font-mono text-[10px] text-[#718078]">
-                  Verification run: {result.verification_run_id}
-                </p>
-              </div>
+              <ProjectResult
+                result={result}
+                officialSearchUrl={officialSearchUrl}
+              />
             ) : (
               <>
                 <div className="rounded-2xl bg-white p-5 sm:p-6">
