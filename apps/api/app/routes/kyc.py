@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 from supabase import Client
 
 from app.core.auth import AdminDependency
@@ -13,6 +13,7 @@ from app.schemas.kyc import (
     KycOverview,
     KycStatusResponse,
     ManualPhotoReview,
+    OcrReviewRequest,
     UserCreate,
     UserListResponse,
     UserRecord,
@@ -135,6 +136,70 @@ async def upload_document(
         document_type,
         file,
     )
+
+
+@router.get("/users/{user_id}/documents/search")
+def search_user_documents(
+    user_id: UUID,
+    admin: AdminDependency,
+    supabase: SupabaseDependency,
+    query: str = Query(min_length=1, max_length=120),
+) -> list[dict[str, object]]:
+    del admin
+    return kyc.search_document_text(supabase, str(user_id), query)
+
+
+@router.get("/users/{user_id}/documents/{document_id}/ocr")
+def get_document_ocr(
+    user_id: UUID,
+    document_id: UUID,
+    admin: AdminDependency,
+    supabase: SupabaseDependency,
+) -> dict[str, object]:
+    del admin
+    return kyc.get_document_ocr(supabase, str(user_id), str(document_id))
+
+
+@router.post("/users/{user_id}/documents/{document_id}/ocr/retry")
+def retry_document_ocr(
+    user_id: UUID,
+    document_id: UUID,
+    admin: AdminDependency,
+    supabase: SupabaseDependency,
+) -> dict[str, str]:
+    del admin
+    return kyc.retry_document_ocr(supabase, str(user_id), str(document_id))
+
+
+@router.patch("/users/{user_id}/documents/{document_id}/ocr/review")
+def review_document_ocr(
+    user_id: UUID,
+    document_id: UUID,
+    payload: OcrReviewRequest,
+    admin: AdminDependency,
+    supabase: SupabaseDependency,
+) -> dict[str, object]:
+    return kyc.review_document_ocr(
+        supabase,
+        str(user_id),
+        str(document_id),
+        admin.email,
+        payload,
+    )
+
+
+@router.delete(
+    "/users/{user_id}/documents/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_document(
+    user_id: UUID,
+    document_id: UUID,
+    admin: AdminDependency,
+    supabase: SupabaseDependency,
+) -> Response:
+    kyc.delete_document(supabase, str(user_id), str(document_id), admin.email)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

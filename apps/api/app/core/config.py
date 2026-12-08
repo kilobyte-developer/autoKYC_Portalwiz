@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     kyc_document_retention_hours: int = Field(default=24, ge=1, le=24)
     kyc_max_upload_bytes: int = Field(default=10_485_760, ge=1024, le=52_428_800)
     kyc_storage_bucket: str = "kyc-documents"
+    tesseract_cmd: str | None = None
     cors_allowed_origins: list[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",

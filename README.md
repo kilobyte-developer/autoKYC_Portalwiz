@@ -80,6 +80,10 @@ Open <http://localhost:3000>. `NEXT_PUBLIC_API_BASE_URL` defaults to
    [`supabase/migrations/202612070002_users_kyc.sql`](./supabase/migrations/202612070002_users_kyc.sql).
    It adds KYC records, verification history, audit logs, RLS-enabled tables
    without client policies, and a private `kyc-documents` bucket.
+7. Apply [`supabase/migrations/202612080001_document_ocr.sql`](./supabase/migrations/202612080001_document_ocr.sql)
+   to add OCR metadata, durable jobs, redacted results and full-text search.
+8. Apply [`supabase/migrations/202612080002_aadhaar_document_ocr.sql`](./supabase/migrations/202612080002_aadhaar_document_ocr.sql)
+   to allow Aadhaar documents in the document table.
 
 The migration file is not proof that it has been run. No remote Supabase
 project is accessed by the local setup or automated tests.
@@ -177,14 +181,57 @@ configured maximum TTL of 24 hours. The API exposes
 `POST /api/v1/admin/kyc/cleanup-expired` to remove expired objects and record
 cleanup history; schedule this endpoint in the deployment environment. Until
 that schedule is configured, access to expired documents is blocked but storage
-objects may remain beyond their expiry timestamp. No storage paths or public
-document URLs are returned.
+objects may remain beyond their expiry timestamp. Withdrawing consent removes
+the OCR text, fields, and review corrections immediately and blocks signed
+access; the private source file remains under the existing retention schedule
+unless an administrator deletes it. No storage paths or public document URLs
+are returned.
 
-Aadhaar upload and verification are on hold. The PAN adapter deliberately
-returns `provider_not_configured` until an authorized provider, documentation,
-and credentials are supplied. Photo checks are administrator review only.
-Neither PAN format validation nor unconfigured providers can produce a
-verified result.
+Aadhaar OCR is available only after explicit consent. Aadhaar verification
+remains on hold; the PAN adapter deliberately returns `provider_not_configured`
+until an authorized provider, documentation, and credentials are supplied.
+Photo checks are administrator review only. Neither OCR nor PAN format
+validation can produce a verified result.
+
+### Local document OCR
+
+OCR runs in a separate worker process and uses local Tesseract only. It does
+not send uploaded documents to an external OCR or AI service. Install
+[Tesseract OCR](https://github.com/tesseract-ocr/tesseract) on the API host,
+including English language data; Hindi data is used automatically when
+installed. Set `TESSERACT_CMD` in `apps/api/.env` only if `tesseract` is not on
+the system `PATH`. The upload API can accept images and PAN PDFs; PDF pages
+are rasterized locally. PDFs are limited to 10 pages, and images/pages to 25
+megapixels.
+
+After applying the OCR migration and configuring Tesseract, start the durable
+worker in a separate terminal from `apps\api`:
+
+```powershell
+uv run python -m app.services.ocr.worker
+```
+
+Keep the worker running alongside FastAPI. It claims queued database jobs,
+retries transient failures up to three times, and marks interrupted jobs for
+retry when the worker restarts. Deployments should supervise this process
+(for example with the platform's process manager). Without the OCR migration
+or worker, database setup fails or uploads remain visibly queued; the
+application never presents an unavailable OCR result as completed.
+
+OCR text and extracted PAN values are masked before database persistence.
+Aadhaar numbers and virtual IDs are fully masked; no full Aadhaar number or
+unredacted OCR text is persisted. Source documents are private and access
+expires within 24 hours; physical deletion depends on the scheduled cleanup.
+Review corrections are stored
+separately from machine extraction and do not update the user's profile or
+verify identity. The current administrator-only console exposes OCR and
+private file access; no end-user auth system exists in this repository. Ensure
+the project's legal, consent, retention, and UIDAI compliance requirements are
+met before processing real Aadhaar documents.
+
+An image uploaded under PAN/photo that OCR classifies as Aadhaar is immediately
+removed from private storage because the corresponding Aadhaar consent was
+not recorded. Its OCR text, identifier, and fields are not persisted.
 
 Other endpoints:
 

@@ -22,7 +22,7 @@ KycStatus = Literal[
     "expired",
     "demo_mock",
 ]
-DocumentType = Literal["pan", "photo"]
+DocumentType = Literal["aadhaar", "pan", "photo"]
 VerificationType = Literal["aadhaar", "pan", "photo"]
 
 
@@ -134,6 +134,20 @@ class ManualPhotoReview(BaseModel):
         if len(normalized) < 5:
             raise ValueError("A meaningful review reason is required.")
         return normalized
+
+
+class OcrReviewRequest(BaseModel):
+    reviewed_fields: dict[str, str] = Field(default_factory=dict, max_length=20)
+
+    @field_validator("reviewed_fields")
+    @classmethod
+    def validate_reviewed_fields(cls, fields: dict[str, str]) -> dict[str, str]:
+        for key, value in fields.items():
+            if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", key):
+                raise ValueError("OCR field names must use lowercase letters and underscores.")
+            if len(value) > 500:
+                raise ValueError("OCR field values must not exceed 500 characters.")
+        return fields
 
 
 class KycOverview(BaseModel):

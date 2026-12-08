@@ -12,14 +12,43 @@ export type UserRecord = {
 
 export type KycDocument = {
   id: string;
-  document_type: "pan" | "photo";
+  document_type: "aadhaar" | "pan" | "photo";
   original_filename: string;
   mime_type: string;
   file_size: number;
   document_status: string;
+  ocr_status: "not_queued" | "queued" | "processing" | "completed" | "failed";
+  ocr_error?: string | null;
   uploaded_at: string;
   expires_at: string;
   masked_identifier?: string | null;
+};
+
+export type DocumentOcrResult = {
+  id: string;
+  document_id: string;
+  ocr_engine: string;
+  detected_language: string;
+  detected_document_type: string;
+  extracted_text_redacted: string;
+  text_regions: {
+    page: number;
+    text: string;
+    confidence: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }[];
+  extracted_fields: Record<string, string>;
+  reviewed_fields: Record<string, string>;
+  confidence_score: number;
+  field_confidence: Record<string, number>;
+  processing_duration: number;
+  processed_at: string;
+  review_status: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
 };
 
 export type KycCase = {

@@ -1,5 +1,9 @@
+import io
+
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from PIL import Image
 from pydantic import SecretStr
 
 from app.core import auth as auth_core
@@ -9,7 +13,7 @@ from app.main import app
 from app.providers.kyc import AadhaarProviderNotConfigured, PanProviderNotConfigured
 from app.routes import auth as auth_routes
 from app.schemas.kyc import ConsentRequest, UserCreate
-from app.services.kyc import _overall_status
+from app.services.kyc import _overall_status, _validate_document_content
 
 
 def test_admin_session_expires() -> None:
@@ -93,6 +97,45 @@ def test_overall_kyc_status_preserves_unavailable_and_pending_states() -> None:
     assert _overall_status(["provider_not_configured", "not_started"]) == "not_started"
     assert _overall_status(["verified", "provider_not_configured"]) == "partially_verified"
     assert _overall_status(["pending_manual_review", "not_started"]) == "pending_review"
+
+
+def test_upload_validation_uses_file_signature_and_image_decode() -> None:
+    image = Image.new("RGB", (20, 20), "white")
+    content = io.BytesIO()
+    image.save(content, format="PNG")
+
+    assert _validate_document_content(
+        content.getvalue(),
+        "photo",
+        "portrait.png",
+        1024,
+    ) == "image/png"
+    assert _validate_document_content(
+        content.getvalue(),
+        "aadhaar",
+        "aadhaar.png",
+        1024,
+    ) == "image/png"
+
+    with pytest.raises(HTTPException) as mismatch:
+        _validate_document_content(
+            content.getvalue(),
+            "photo",
+            "portrait.jpg",
+            1024,
+        )
+    assert mismatch.value.status_code == 415
+
+
+def test_upload_validation_rejects_corrupt_and_oversized_images() -> None:
+    corrupt_png = b"\x89PNG\r\n\x1a\nnot an image"
+    with pytest.raises(HTTPException) as corrupt:
+        _validate_document_content(corrupt_png, "photo", "bad.png", 1024)
+    assert corrupt.value.status_code == 415
+
+    with pytest.raises(HTTPException) as oversized:
+        _validate_document_content(b"x" * 1025, "photo", "large.png", 1024)
+    assert oversized.value.status_code == 413
 
 
 def test_user_creation_normalizes_email_and_rejects_blank_names() -> None:
