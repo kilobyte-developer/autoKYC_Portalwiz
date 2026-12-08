@@ -64,7 +64,7 @@ npm run dev
 ```
 
 Open <http://localhost:3000>. `NEXT_PUBLIC_API_BASE_URL` defaults to
-`http://127.0.0.1:8000`.
+`http://localhost:8000`.
 
 ## Supabase setup
 
@@ -76,6 +76,10 @@ Open <http://localhost:3000>. `NEXT_PUBLIC_API_BASE_URL` defaults to
    The migration creates them as private when absent; it intentionally leaves
    existing bucket settings unchanged.
 5. Add the project URL and server-only secret key to `apps/api/.env`.
+6. To enable the protected KYC console, also run
+   [`supabase/migrations/202612070002_users_kyc.sql`](./supabase/migrations/202612070002_users_kyc.sql).
+   It adds KYC records, verification history, audit logs, RLS-enabled tables
+   without client policies, and a private `kyc-documents` bucket.
 
 The migration file is not proof that it has been run. No remote Supabase
 project is accessed by the local setup or automated tests.
@@ -146,6 +150,42 @@ The official site remains the source for manual confirmation:
 [MahaRERA project search](https://www.maharera.maharashtra.gov.in/projects-search-result).
 The UI opens this link separately, as the site's hyperlink guidance requests.
 
+## Protected users and KYC console
+
+The admin console is available at <http://localhost:3000/login>. Configure the
+temporary single-administrator account in `apps/api/.env`:
+
+```dotenv
+KYC_ADMIN_EMAIL=admin@example.com
+KYC_ADMIN_PASSWORD=use-a-unique-password-of-at-least-12-characters
+KYC_SESSION_SECRET=generate-at-least-32-random-characters
+```
+
+Generate a session secret with
+`python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+The server issues an expiring HttpOnly, SameSite=Strict cookie. These values
+must remain server-side; do not put them in the frontend environment or source
+control. The login limiter is process-local, so production deployments should
+also use gateway-level or distributed rate limiting. This is a single
+administrator access layer, not a multi-user identity system.
+
+The protected console supports profile management, consent history, private PAN
+and photo uploads, short-lived signed document access, photo review, and
+verification/audit history. An administrator must attest that the user
+explicitly provided each consent before recording it. Uploaded files have a
+configured maximum TTL of 24 hours. The API exposes
+`POST /api/v1/admin/kyc/cleanup-expired` to remove expired objects and record
+cleanup history; schedule this endpoint in the deployment environment. Until
+that schedule is configured, access to expired documents is blocked but storage
+objects may remain beyond their expiry timestamp. No storage paths or public
+document URLs are returned.
+
+Aadhaar upload and verification are on hold. The PAN adapter deliberately
+returns `provider_not_configured` until an authorized provider, documentation,
+and credentials are supplied. Photo checks are administrator review only.
+Neither PAN format validation nor unconfigured providers can produce a
+verified result.
+
 Other endpoints:
 
 - `GET /health` — process health; does not require Supabase.
@@ -170,7 +210,7 @@ Tests use a fake Supabase client and do not require a live project.
 
 ## Current scope
 
-The database migration and private storage buckets are prepared locally, but
-must be applied/verified in the Supabase Dashboard. Live provider access has not
-been enabled or tested. Authentication/authorization policies and LLM
-assistance are not implemented.
+The database migrations and private storage buckets are prepared locally, but
+must be applied/verified in the Supabase Dashboard. Live provider access has
+not been enabled or tested. The temporary KYC administrator and optional
+provider integrations require local server-side configuration.

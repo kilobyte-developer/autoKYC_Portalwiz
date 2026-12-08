@@ -2,11 +2,14 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.core.config import get_settings
 from app.core.supabase import (
     SupabaseConfigurationError,
     SupabasePersistenceError,
 )
 from app.providers.base import ReraProviderError
+from app.routes.auth import router as auth_router
+from app.routes.kyc import router as kyc_router
 from app.routes.rera import router as rera_router
 from app.routes.test_db import router as test_db_router
 
@@ -18,13 +21,15 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=get_settings().cors_allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 app.include_router(test_db_router)
+app.include_router(auth_router)
+app.include_router(kyc_router)
 app.include_router(rera_router, prefix="/api/v1/rera", tags=["RERA verification"])
 
 
@@ -41,7 +46,14 @@ async def supabase_persistence_error(
     request: Request,
     exc: SupabasePersistenceError,
 ) -> JSONResponse:
-    return JSONResponse(status_code=503, content={"detail": str(exc)})
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": str(exc),
+            "error_kind": exc.error_kind,
+            "error_code": exc.error_code,
+        },
+    )
 
 
 @app.exception_handler(ReraProviderError)

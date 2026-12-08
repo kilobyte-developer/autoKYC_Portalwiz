@@ -59,7 +59,7 @@ Required variable names only:
 - `SUPABASE_SECRET_KEY`
 - `NEXT_PUBLIC_API_BASE_URL`
 
-The backend reads `apps/api/.env`; the frontend reads its Next.js environment configuration and defaults to `http://127.0.0.1:8000`. Existing ignored `.env` file contents were not inspected, copied, or altered.
+The backend reads `apps/api/.env`; the frontend reads its Next.js environment configuration and defaults to `http://localhost:8000` to keep the administrator cookie same-site with the default `http://localhost:3000` frontend. Existing ignored `.env` file contents were not inspected, copied, or altered.
 
 ## F. API endpoints
 
@@ -155,13 +155,19 @@ uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 Enter the Supabase URL and server-only secret in the local `apps/api/.env`. Do not paste credentials into source files, frontend configuration, logs, or this report. If the existing `apps/api/app/.env` is where credentials were previously entered, transfer them to the expected backend `.env` yourself; that existing file was left untouched.
 
+To enable the administrator console, also configure `KYC_ADMIN_EMAIL`,
+`KYC_ADMIN_PASSWORD`, and a random `KYC_SESSION_SECRET` in this server-only
+file. The frontend default uses `http://localhost:8000` so its
+`SameSite=Strict` session cookie is same-site with the default frontend origin.
+
 ### Apply and verify Supabase setup
 
 1. Open the intended Supabase project and navigate to **SQL Editor**.
 2. Review and run `supabase/migrations/202612070001_initial_schema.sql`.
-3. Confirm the four tables exist and RLS is enabled on each.
-4. Confirm both storage buckets exist and are private. If either bucket already existed, check its privacy setting manually because the migration intentionally does not alter existing buckets.
-5. Start the API and check `http://127.0.0.1:8000/health`, `/docs`, and `/test-db`. Submit a test verification only after the database check succeeds.
+3. Review and run `supabase/migrations/202612070002_users_kyc.sql` to enable the KYC console.
+4. Confirm all tables exist and RLS is enabled on each; the migrations create no public or authenticated-user policies.
+5. Confirm the RERA buckets and private `kyc-documents` bucket exist.
+6. Start the API and check `http://127.0.0.1:8000/health`, `/docs`, and `/test-db`. Submit a test verification only after the database check succeeds.
 
 ### Start the frontend (second PowerShell window)
 
@@ -178,18 +184,19 @@ Open `http://localhost:3000`. The complete local setup is also documented in the
 
 ## I. Remaining work
 
-1. Apply the migration to the intended Supabase project, verify RLS and private buckets, and configure local backend credentials.
+1. Apply both migrations to the intended Supabase project, verify RLS and private buckets, and configure local backend credentials.
 2. Run live database smoke tests after manual setup; automated tests intentionally do not contact Supabase.
-3. Define the product's authentication and data-access policy before adding any user-facing database access policies.
-4. Add an official provider only when its permitted access method and authoritative source are confirmed. Do not scrape or bypass CAPTCHA, authentication, or anti-bot controls.
-5. Implement document processing and LLM assistance only in later phases.
+3. Configure a deployment schedule to invoke `POST /api/v1/admin/kyc/cleanup-expired`; expired objects are denied signed access but remain in private storage until cleanup runs.
+4. The implemented KYC authentication is a temporary single-admin account, not a multi-user identity system. Use distributed rate limiting and a full identity provider before broader production deployment.
+5. Aadhaar verification remains on hold; PAN verification remains provider-not-configured until an authorized integration and credentials are available. Do not scrape or bypass CAPTCHA, authentication, or anti-bot controls.
+6. Implement document processing and LLM assistance only in later phases.
 
 ## J. Current project status
 
 **PARTIALLY READY — MANUAL ACTION REQUIRED**
 
-Local application setup, mock verification flow, schema migration, docs, and automated checks are complete. Supabase provisioning, migration execution, and credential configuration remain manual and unverified.
+The RERA and protected KYC code, migrations, docs, and automated tests are present locally. Supabase provisioning, migration execution, administrator configuration, and live database checks remain manual and unverified.
 
 ## K. Next recommended development task
 
-Apply and verify the Supabase migration and private buckets, configure the local backend environment, and run live `/test-db` and verification smoke tests. This is the prerequisite to safely build the next development milestone on a confirmed schema.
+Apply and verify both Supabase migrations and private buckets, configure the local backend and administrator environment, schedule expired-document cleanup, and run live `/test-db`, RERA, and KYC smoke tests.

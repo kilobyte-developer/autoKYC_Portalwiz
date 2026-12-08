@@ -12,7 +12,15 @@ class SupabaseConfigurationError(RuntimeError):
 
 
 class SupabasePersistenceError(RuntimeError):
-    pass
+    def __init__(
+        self,
+        message: str,
+        error_code: str | None = None,
+        error_kind: str = "database_error",
+    ) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+        self.error_kind = error_kind
 
 
 def get_supabase_client() -> Client:
@@ -30,6 +38,10 @@ def execute_supabase_query(query: Any) -> Any:
     try:
         return query.execute()
     except (APIError, httpx.HTTPError) as exc:
+        error_code = getattr(exc, "code", None)
+        error_kind = "database_rejected" if isinstance(exc, APIError) else "network_error"
         raise SupabasePersistenceError(
-            "Supabase is unavailable or rejected the database operation."
+            "Supabase is unavailable or rejected the database operation.",
+            error_code=error_code if isinstance(error_code, str) else None,
+            error_kind=error_kind,
         ) from exc

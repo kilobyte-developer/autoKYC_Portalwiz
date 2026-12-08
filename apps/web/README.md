@@ -1,7 +1,9 @@
 # RERA Intelligence web app
 
 The Next.js frontend is configured to call the FastAPI backend at
-`http://127.0.0.1:8000` by default. Override this with
+`http://localhost:8000` by default. Keep the frontend and API on the same host
+(`localhost`) so the HttpOnly SameSite=Strict administrator cookie is sent.
+Override this with
 `NEXT_PUBLIC_API_BASE_URL` in `.env.local`.
 
 From the repository root, start the app in Windows PowerShell:
