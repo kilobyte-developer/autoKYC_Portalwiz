@@ -76,14 +76,11 @@ Open <http://localhost:3000>. `NEXT_PUBLIC_API_BASE_URL` defaults to
    The migration creates them as private when absent; it intentionally leaves
    existing bucket settings unchanged.
 5. Add the project URL and server-only secret key to `apps/api/.env`.
-6. To enable the protected KYC console, also run
-   [`supabase/migrations/202612070002_users_kyc.sql`](./supabase/migrations/202612070002_users_kyc.sql).
-   It adds KYC records, verification history, audit logs, RLS-enabled tables
-   without client policies, and a private `kyc-documents` bucket.
-7. Apply [`supabase/migrations/202612080001_document_ocr.sql`](./supabase/migrations/202612080001_document_ocr.sql)
-   to add OCR metadata, durable jobs, redacted results and full-text search.
-8. Apply [`supabase/migrations/202612080002_aadhaar_document_ocr.sql`](./supabase/migrations/202612080002_aadhaar_document_ocr.sql)
-   to allow Aadhaar documents in the document table.
+6. To enable the protected KYC console and OCR pipeline, also run
+   [`supabase/migrations/202612090001_kyc_ocr_consolidated.sql`](./supabase/migrations/202612090001_kyc_ocr_consolidated.sql).
+   It creates the KYC records, verification history, audit logs, OCR job
+   queue and OCR results tables (RLS-enabled, no client policies) and a
+   private `kyc-documents` bucket.
 
 The migration file is not proof that it has been run. No remote Supabase
 project is accessed by the local setup or automated tests.

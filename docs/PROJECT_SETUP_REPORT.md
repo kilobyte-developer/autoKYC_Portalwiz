@@ -164,7 +164,7 @@ file. The frontend default uses `http://localhost:8000` so its
 
 1. Open the intended Supabase project and navigate to **SQL Editor**.
 2. Review and run `supabase/migrations/202612070001_initial_schema.sql`.
-3. Review and run `supabase/migrations/202612070002_users_kyc.sql` to enable the KYC console.
+3. Review and run `supabase/migrations/202612090001_kyc_ocr_consolidated.sql` to enable the KYC console and OCR pipeline.
 4. Confirm all tables exist and RLS is enabled on each; the migrations create no public or authenticated-user policies.
 5. Confirm the RERA buckets and private `kyc-documents` bucket exist.
 6. Start the API and check `http://127.0.0.1:8000/health`, `/docs`, and `/test-db`. Submit a test verification only after the database check succeeds.
