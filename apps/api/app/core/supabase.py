@@ -18,9 +18,11 @@ class SupabasePersistenceError(RuntimeError):
         message: str,
         *,
         error_code: str | None = None,
+        error_kind: str = "database_error",
     ) -> None:
         super().__init__(message)
         self.error_code = error_code
+        self.error_kind = error_kind
 
 
 def _api_error_message(exc: APIError) -> str:
@@ -88,9 +90,11 @@ def execute_supabase_query(query: Any) -> Any:
         raise SupabasePersistenceError(
             _api_error_message(exc),
             error_code=exc.code,
+            error_kind="database_rejected",
         ) from exc
     except httpx.HTTPError as exc:
         raise SupabasePersistenceError(
             "Could not reach Supabase. Check the URL, network access, and "
-            "database availability."
+            "database availability.",
+            error_kind="network_error",
         ) from exc

@@ -8,7 +8,7 @@ import {
 } from "./components/project-result";
 
 const apiBaseUrl = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000"
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000"
 ).replace(/\/+$/, "");
 const officialSearchUrl =
   "https://www.maharera.maharashtra.gov.in/projects-search-result";
@@ -80,6 +80,12 @@ export default function Home() {
           <span className="hidden text-xs font-medium uppercase tracking-[0.16em] text-[#62766d] sm:block">
             Maharashtra project verification
           </span>
+          <Link
+            className="min-h-10 inline-flex items-center rounded-lg border border-[#cbd8d1] px-4 text-sm font-medium text-[#29463d] hover:bg-white"
+            href="/login"
+          >
+            Admin console
+          </Link>
         </header>
 
         <section className="grid gap-12 pb-16 pt-12 lg:grid-cols-[1fr_0.88fr] lg:gap-20 lg:pt-20">

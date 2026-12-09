@@ -64,7 +64,7 @@ npm run dev
 ```
 
 Open <http://localhost:3000>. `NEXT_PUBLIC_API_BASE_URL` defaults to
-`http://127.0.0.1:8000`.
+`http://localhost:8000`.
 
 ## Supabase setup
 
@@ -80,6 +80,11 @@ Open <http://localhost:3000>. `NEXT_PUBLIC_API_BASE_URL` defaults to
    The migration creates them as private when absent; it intentionally leaves
    existing bucket settings unchanged.
 7. Add the project URL and server-only secret key to `apps/api/.env`.
+8. To enable the protected KYC console and OCR pipeline, also run
+   [`supabase/migrations/202612090001_kyc_ocr_consolidated.sql`](./supabase/migrations/202612090001_kyc_ocr_consolidated.sql).
+   It creates the KYC records, verification history, audit logs, OCR job
+   queue and OCR results tables (RLS-enabled, no client policies) and a
+   private `kyc-documents` bucket.
 
 The migration files are not proof that they have been run. The expansion
 migrations are required by the verification writes; if a column is missing, the
@@ -154,6 +159,85 @@ The official site remains the source for manual confirmation:
 [MahaRERA project search](https://www.maharera.maharashtra.gov.in/projects-search-result).
 The UI opens this link separately, as the site's hyperlink guidance requests.
 
+## Protected users and KYC console
+
+The admin console is available at <http://localhost:3000/login>. Configure the
+temporary single-administrator account in `apps/api/.env`:
+
+```dotenv
+KYC_ADMIN_EMAIL=admin@example.com
+KYC_ADMIN_PASSWORD=use-a-unique-password-of-at-least-12-characters
+KYC_SESSION_SECRET=generate-at-least-32-random-characters
+```
+
+Generate a session secret with
+`python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+The server issues an expiring HttpOnly, SameSite=Strict cookie. These values
+must remain server-side; do not put them in the frontend environment or source
+control. The login limiter is process-local, so production deployments should
+also use gateway-level or distributed rate limiting. This is a single
+administrator access layer, not a multi-user identity system.
+
+The protected console supports profile management, consent history, private PAN
+and photo uploads, short-lived signed document access, photo review, and
+verification/audit history. An administrator must attest that the user
+explicitly provided each consent before recording it. Uploaded files have a
+configured maximum TTL of 24 hours. The API exposes
+`POST /api/v1/admin/kyc/cleanup-expired` to remove expired objects and record
+cleanup history; schedule this endpoint in the deployment environment. Until
+that schedule is configured, access to expired documents is blocked but storage
+objects may remain beyond their expiry timestamp. Withdrawing consent removes
+the OCR text, fields, and review corrections immediately and blocks signed
+access; the private source file remains under the existing retention schedule
+unless an administrator deletes it. No storage paths or public document URLs
+are returned.
+
+Aadhaar OCR is available only after explicit consent. Aadhaar verification
+remains on hold; the PAN adapter deliberately returns `provider_not_configured`
+until an authorized provider, documentation, and credentials are supplied.
+Photo checks are administrator review only. Neither OCR nor PAN format
+validation can produce a verified result.
+
+### Local document OCR
+
+OCR runs in a separate worker process and uses local Tesseract only. It does
+not send uploaded documents to an external OCR or AI service. Install
+[Tesseract OCR](https://github.com/tesseract-ocr/tesseract) on the API host,
+including English language data; Hindi data is used automatically when
+installed. Set `TESSERACT_CMD` in `apps/api/.env` only if `tesseract` is not on
+the system `PATH`. The upload API can accept images and PAN PDFs; PDF pages
+are rasterized locally. PDFs are limited to 10 pages, and images/pages to 25
+megapixels.
+
+After applying the OCR migration and configuring Tesseract, start the durable
+worker in a separate terminal from `apps\api`:
+
+```powershell
+uv run python -m app.services.ocr.worker
+```
+
+Keep the worker running alongside FastAPI. It claims queued database jobs,
+retries transient failures up to three times, and marks interrupted jobs for
+retry when the worker restarts. Deployments should supervise this process
+(for example with the platform's process manager). Without the OCR migration
+or worker, database setup fails or uploads remain visibly queued; the
+application never presents an unavailable OCR result as completed.
+
+OCR text and extracted PAN values are masked before database persistence.
+Aadhaar numbers and virtual IDs are fully masked; no full Aadhaar number or
+unredacted OCR text is persisted. Source documents are private and access
+expires within 24 hours; physical deletion depends on the scheduled cleanup.
+Review corrections are stored
+separately from machine extraction and do not update the user's profile or
+verify identity. The current administrator-only console exposes OCR and
+private file access; no end-user auth system exists in this repository. Ensure
+the project's legal, consent, retention, and UIDAI compliance requirements are
+met before processing real Aadhaar documents.
+
+An image uploaded under PAN/photo that OCR classifies as Aadhaar is immediately
+removed from private storage because the corresponding Aadhaar consent was
+not recorded. Its OCR text, identifier, and fields are not persisted.
+
 Other endpoints:
 
 - `GET /health` — process health; does not require Supabase.
@@ -184,4 +268,8 @@ provider-supplied values are not independent official verification. Apply and
 verify both database migrations in the Supabase Dashboard before relying on
 persistence. The expansion test suite uses documented response shapes and
 mocked HTTP/database clients; it does not make billable provider calls.
-Authentication/authorization policies and LLM assistance are not implemented.
+
+The database migrations and private storage buckets are prepared locally, but
+must be applied/verified in the Supabase Dashboard. Live provider access has
+not been enabled or tested. The temporary KYC administrator and optional
+provider integrations require local server-side configuration.
